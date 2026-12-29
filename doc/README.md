@@ -22,6 +22,9 @@ build is handed out.
 Building: check out the matching extractor fork next to this folder as `../NewPipeExtractor`
 (branch `kipipe`), then run `./gradlew :app:assembleOffen`.
 
+User guide (German): [doc/LEITFADEN.md](https://github.com/hallko1234/NewPipe/blob/kipipe/doc/LEITFADEN.md) –
+what the app does, how to set it up, how to enter the key, and what it costs.
+
 Licence: GPL-3.0-or-later, like NewPipe. The original README of NewPipe follows.
 
 ---
