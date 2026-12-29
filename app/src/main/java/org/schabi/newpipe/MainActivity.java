@@ -128,6 +128,9 @@ public class MainActivity extends AppCompatActivity {
     private static final int ITEM_ID_SETTINGS = 0;
     private static final int ITEM_ID_DONATION = 1;
     private static final int ITEM_ID_ABOUT = 2;
+    private static final int ITEM_ID_LAB = 3;
+    private static final int ITEM_ID_LAB_SHORTS = 4;
+    private static final int ITEM_ID_LAB_SCREENS = 5;
 
     private static final int ORDER = 0;
     public static final String KEY_IS_IN_BACKGROUND = "is_in_background";
@@ -213,6 +216,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPostCreate(final Bundle savedInstanceState) {
         super.onPostCreate(savedInstanceState);
+        org.schabi.newpipe.lab.Lab.offerYoutubeLinksOnce(this);
+        org.schabi.newpipe.lab.Lab.offerNewerBuildOnce(this);
 
         final App app = App.getInstance();
 
@@ -317,6 +322,16 @@ public class MainActivity extends AppCompatActivity {
         drawerLayoutBinding.navigation.getMenu()
                 .add(R.id.menu_options_about_group, ITEM_ID_ABOUT, ORDER, R.string.tab_about)
                 .setIcon(R.drawable.ic_info_outline);
+        drawerLayoutBinding.navigation.getMenu()
+                .add(R.id.menu_options_about_group, ITEM_ID_LAB_SHORTS, ORDER, "Shorts")
+                .setIcon(R.drawable.ic_smart_display);
+        drawerLayoutBinding.navigation.getMenu()
+                .add(R.id.menu_options_about_group, ITEM_ID_LAB_SCREENS, ORDER,
+                        "Lab: Neue Bildschirme")
+                .setIcon(R.drawable.ic_live_tv);
+        drawerLayoutBinding.navigation.getMenu()
+                .add(R.id.menu_options_about_group, ITEM_ID_LAB, ORDER, "Lab: Fehler melden")
+                .setIcon(R.drawable.ic_bug_report);
     }
 
     private boolean drawerItemSelected(final MenuItem item) {
@@ -394,6 +409,15 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case ITEM_ID_ABOUT:
                 NavigationHelper.openAbout(this);
+                break;
+            case ITEM_ID_LAB_SHORTS:
+                org.schabi.newpipe.lab.LabScreenActivity.open(this, "shorts");
+                break;
+            case ITEM_ID_LAB_SCREENS:
+                org.schabi.newpipe.lab.LabScreenActivity.open(this);
+                break;
+            case ITEM_ID_LAB:
+                org.schabi.newpipe.lab.Lab.showDialog(this);
                 break;
         }
     }

@@ -4,6 +4,8 @@
  */
 
 import com.android.build.api.dsl.ApplicationExtension
+import java.io.File
+import java.util.Properties
 import java.util.regex.Pattern
 
 plugins {
@@ -16,6 +18,16 @@ plugins {
     alias(libs.plugins.about.libraries)
     alias(libs.plugins.androidx.room)
     checkstyle
+}
+
+// Private values (own server, its access word, signing keys) never live in the source. A build
+// which wants them points LAB_PRIVATE to a properties file; without it the app is fully
+// self-contained and talks to no server of its own.
+val labPrivate = Properties().apply {
+    val path = System.getenv("LAB_PRIVATE")
+    if (path != null && File(path).isFile) {
+        File(path).inputStream().use { load(it) }
+    }
 }
 
 val gitWorkingBranch = providers.exec {
@@ -55,6 +67,22 @@ configure<ApplicationExtension> {
         System.getProperty("versionNameSuffix")?.let { versionNameSuffix = it }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Empty unless a private build fills them in (see labPrivate above)
+        buildConfigField("String", "LAB_HUB", "\"\"")
+        buildConfigField("String", "LAB_TOKEN", "\"\"")
+        buildConfigField("String", "LAB_MODULE_KEY", "\"\"")
+    }
+
+    signingConfigs {
+        if (labPrivate.getProperty("storeFile") != null) {
+            create("offen") {
+                storeFile = File(labPrivate.getProperty("storeFile"))
+                storePassword = labPrivate.getProperty("storePassword")
+                keyAlias = labPrivate.getProperty("keyAlias")
+                keyPassword = labPrivate.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -82,6 +110,40 @@ configure<ApplicationExtension> {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+
+        // NewPipe Lab: the normal, fast build. Not minified, because modules loaded later call
+        // into the extractor by name. Same app id and signature as the first lab build, so it
+        // installs over it and keeps all data.
+        register("lab") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+            isShrinkResources = false
+            isDebuggable = false
+            applicationIdSuffix = ".debug.lab"
+            resValue("string", "app_name", "NewPipe lab")
+            matchingFallbacks += "release"
+            buildConfigField("String", "LAB_HUB", "\"${labPrivate.getProperty("hub", "")}\"")
+            buildConfigField("String", "LAB_TOKEN", "\"${labPrivate.getProperty("token", "")}\"")
+            buildConfigField(
+                "String",
+                "LAB_MODULE_KEY",
+                "\"${labPrivate.getProperty("moduleKey", "")}\""
+            )
+        }
+
+        // The open build for everyone: no server, no access word, nothing private. Everything
+        // it needs is built in; what it learns stays on the phone.
+        register("offen") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.findByName("offen") ?: signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+            isShrinkResources = false
+            isDebuggable = false
+            applicationIdSuffix = ".kipipe"
+            resValue("string", "app_name", "KI Pipe")
+            matchingFallbacks += "release"
         }
 
         register("continuous") {

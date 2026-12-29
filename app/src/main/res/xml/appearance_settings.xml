@@ -3,6 +3,30 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:title="@string/settings_category_appearance_title">
 
+    <SeekBarPreference
+        android:defaultValue="100"
+        android:key="lab_font_scale"
+        android:max="160"
+        android:summary="Für die ganze App. Wirkt auf neu geöffnete Bildschirme."
+        android:title="Schriftgröße (Prozent)"
+        app:iconSpaceReserved="false"
+        app:min="80"
+        app:seekBarIncrement="5"
+        app:showSeekBarValue="true"
+        app:singleLineTitle="false" />
+
+    <SeekBarPreference
+        android:defaultValue="100"
+        android:key="lab_control_scale"
+        android:max="180"
+        android:summary="Knöpfe und Zeitleiste im Player. Wirkt beim nächsten Video."
+        android:title="Größe der Bedienelemente (Prozent)"
+        app:iconSpaceReserved="false"
+        app:min="80"
+        app:seekBarIncrement="5"
+        app:showSeekBarValue="true"
+        app:singleLineTitle="false" />
+
     <ListPreference
         android:defaultValue="@string/default_theme_value"
         android:entries="@array/theme_description_list"

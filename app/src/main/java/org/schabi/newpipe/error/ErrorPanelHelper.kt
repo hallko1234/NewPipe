@@ -40,6 +40,8 @@ class ErrorPanelHelper(
         errorPanelRoot.findViewById(R.id.error_retry_button)
     private val errorOpenInBrowserButton: Button =
         errorPanelRoot.findViewById(R.id.error_open_in_browser)
+    private val errorLabButton: Button =
+        errorPanelRoot.findViewById(R.id.error_lab_button)
 
     private var errorDisposable: Disposable? = null
     private var retryShouldBeShown: Boolean = (onRetry != null)
@@ -61,6 +63,7 @@ class ErrorPanelHelper(
         errorActionButton.isVisible = false
         errorRetryButton.isVisible = false
         errorOpenInBrowserButton.isVisible = false
+        errorLabButton.isVisible = false
     }
 
     fun showError(errorInfo: ErrorInfo) {
@@ -90,6 +93,12 @@ class ErrorPanelHelper(
             errorOpenInBrowserButton.setOnClickListener {
                 ShareUtils.openUrlInBrowser(context, errorInfo.openInBrowserUrl)
             }
+        }
+
+        // NewPipe Lab: every error can be handed to the hub together with the recorded attempts
+        errorLabButton.isVisible = true
+        errorLabButton.setOnClickListener {
+            org.schabi.newpipe.lab.Lab.report(context, errorInfo.getMessage(context).toString())
         }
 
         setRootVisible()

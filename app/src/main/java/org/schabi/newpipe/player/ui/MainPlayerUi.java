@@ -169,6 +169,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
         }));
         binding.queueButton.setOnClickListener(v -> onQueueClicked());
         binding.segmentsButton.setOnClickListener(v -> onSegmentsClicked());
+        labSetupButtons();
 
         binding.addToPlaylistButton.setOnClickListener(v ->
                 getParentActivity().map(FragmentActivity::getSupportFragmentManager)
@@ -472,6 +473,10 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
         binding.queueButton.setAlpha(showQueue ? 1.0f : 0.0f);
         binding.segmentsButton.setVisibility(showSegment ? View.VISIBLE : View.GONE);
         binding.segmentsButton.setAlpha(showSegment ? 1.0f : 0.0f);
+        if (labPrevChapter != null && labNextChapter != null) {
+            labPrevChapter.setVisibility(showSegment ? View.VISIBLE : View.GONE);
+            labNextChapter.setVisibility(showSegment ? View.VISIBLE : View.GONE);
+        }
     }
 
     @Override
@@ -997,6 +1002,136 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
         // DisplayMetrics from activity context knows about MultiWindow feature
         // while DisplayMetrics from app context doesn't
         return DeviceUtils.isLandscape(getParentContext().orElse(player.getService()));
+    }
+    //endregion
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // NewPipe Lab: chapter buttons, round buttons, adjustable size
+    //////////////////////////////////////////////////////////////////////////*/
+    //region Lab
+
+    @Nullable
+    private android.widget.ImageButton labPrevChapter;
+    @Nullable
+    private android.widget.ImageButton labNextChapter;
+    private final Runnable labHideChapterTitle = () ->
+            animate(binding.currentDisplaySeek, false, 200, AnimationType.SCALE_AND_ALPHA);
+
+    /** @return the size of the controls the user chose in the settings, 1.0 being normal */
+    private float labControlScale() {
+        try {
+            return Math.max(0.8f, Math.min(1.8f, androidx.preference.PreferenceManager
+                    .getDefaultSharedPreferences(context).getInt("lab_control_scale", 100) / 100f));
+        } catch (final Exception e) {
+            return 1f;
+        }
+    }
+
+    private android.widget.ImageButton labChapterButton(final int icon, final String label) {
+        final float density = context.getResources().getDisplayMetrics().density;
+        final android.widget.ImageButton button =
+                new androidx.appcompat.widget.AppCompatImageButton(context);
+        button.setImageResource(icon);
+        button.setContentDescription(label);
+        button.setBackground(null);
+        button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        final int pad = (int) (5 * density);
+        button.setPadding(pad, pad, pad, pad);
+        final int size = (int) (35 * density);
+        final android.view.ViewGroup.MarginLayoutParams params =
+                binding.segmentsButton.getParent() instanceof android.widget.LinearLayout
+                        ? new android.widget.LinearLayout.LayoutParams(size, size)
+                        : new android.view.ViewGroup.MarginLayoutParams(size, size);
+        params.setMarginEnd((int) (4 * density));
+        button.setLayoutParams(params);
+        button.setVisibility(View.GONE);
+        return button;
+    }
+
+    /**
+     * Two buttons beside the chapter list: to the start of the previous and of the next
+     * chapter. Also gives the main buttons a round dark background and the chosen size.
+     */
+    private void labSetupButtons() {
+        try {
+            if (labPrevChapter == null) {
+                final android.view.ViewGroup row =
+                        (android.view.ViewGroup) binding.segmentsButton.getParent();
+                final int at = row.indexOfChild(binding.segmentsButton);
+                labPrevChapter = labChapterButton(R.drawable.ic_lab_chapter_previous,
+                        "Voriger Abschnitt");
+                labNextChapter = labChapterButton(R.drawable.ic_lab_chapter_next,
+                        "Nächster Abschnitt");
+                row.addView(labPrevChapter, at);
+                row.addView(labNextChapter, at + 2);
+            }
+            labPrevChapter.setOnClickListener(v -> labJumpChapter(-1));
+            labNextChapter.setOnClickListener(v -> labJumpChapter(1));
+
+            final float scale = labControlScale();
+            for (final View button : new View[] {binding.playPauseButton,
+                    binding.playPreviousButton, binding.playNextButton}) {
+                final android.graphics.drawable.GradientDrawable circle =
+                        new android.graphics.drawable.GradientDrawable();
+                circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                circle.setColor(0x66000000);
+                button.setBackground(circle);
+                button.setScaleX(scale);
+                button.setScaleY(scale);
+            }
+            final float small = 1f + (scale - 1f) * 0.5f;
+            for (final View button : new View[] {binding.segmentsButton, binding.queueButton,
+                    binding.moreOptionsButton, labPrevChapter, labNextChapter}) {
+                button.setScaleX(small);
+                button.setScaleY(small);
+            }
+            binding.playbackSeekBar.setScaleY(1f + (scale - 1f) * 0.6f);
+        } catch (final Exception e) {
+            Log.w(TAG, "Lab buttons could not be set up", e);
+        }
+    }
+
+    /**
+     * Jumps to the start of the next chapter, or back: first to the start of the running
+     * chapter, and when that is less than three seconds ago, to the one before. The name of
+     * the chapter is shown for a moment.
+     */
+    private void labJumpChapter(final int direction) {
+        try {
+            final List<StreamSegment> segments = player.getCurrentStreamInfo()
+                    .map(StreamInfo::getStreamSegments)
+                    .orElse(java.util.Collections.emptyList());
+            if (segments.isEmpty() || player.getExoPlayer() == null) {
+                return;
+            }
+            final long position = player.getExoPlayer().getCurrentPosition();
+            int current = 0;
+            for (int i = 0; i < segments.size(); i++) {
+                if (segments.get(i).getStartTimeSeconds() * 1000L <= position + 500) {
+                    current = i;
+                }
+            }
+            int target;
+            if (direction > 0) {
+                target = current + 1;
+            } else {
+                target = position - segments.get(current).getStartTimeSeconds() * 1000L > 3000
+                        ? current : current - 1;
+            }
+            target = Math.max(0, Math.min(segments.size() - 1, target));
+            if (direction < 0 || target != current) {
+                player.seekTo(segments.get(target).getStartTimeSeconds() * 1000L);
+            }
+            final String title = String.valueOf(segments.get(target).getTitle());
+            binding.currentDisplaySeek.setMaxLines(2);
+            binding.currentDisplaySeek.setText(title.length() > 60
+                    ? title.substring(0, 60) + "…" : title);
+            binding.currentDisplaySeek.removeCallbacks(labHideChapterTitle);
+            animate(binding.currentDisplaySeek, true, 200, AnimationType.SCALE_AND_ALPHA);
+            binding.currentDisplaySeek.postDelayed(labHideChapterTitle, 1600);
+        } catch (final Exception e) {
+            Log.w(TAG, "Lab chapter jump failed", e);
+        }
     }
     //endregion
 }

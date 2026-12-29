@@ -310,6 +310,11 @@ public final class Player implements PlaybackListener, Listener {
                         context.getString(
                                 R.string.use_exoplayer_decoder_fallback_key), false));
 
+        // NewPipe Lab: after the picture area changed (e.g. the phone was turned) the player
+        // by default lets up to five seconds pass before it shows a picture out of turn.
+        // With a short time the next decoded picture is shown at once; sound is not touched.
+        renderFactory.setAllowedVideoJoiningTimeMs(org.schabi.newpipe.lab.Lab.videoJoinMs());
+
         videoResolver = new VideoPlaybackResolver(context, dataSource, getQualityResolver());
         audioResolver = new AudioPlaybackResolver(context, dataSource);
 
@@ -1007,6 +1012,30 @@ public final class Player implements PlaybackListener, Listener {
     private void onUpdateProgress(final int currentProgress,
                                   final int duration,
                                   final int bufferPercent) {
+        // NewPipe Lab: a route counts as "plays" only after a minute of actual playing, because
+        // some addresses are refused about that late. Played time is counted, not the position:
+        // a video resumed at minute 32 has not proven anything yet.
+        final String labId = labCurrentVideoId();
+        if (labId != null) {
+            if (!labId.equals(labPlayedFor)) {
+                labPlayedFor = labId;
+                labPlayedMs = 0;
+            } else {
+                final int step = currentProgress - labLastProgress;
+                if (step > 0 && step < 3_000) {
+                    labPlayedMs += step;
+                }
+            }
+            labLastProgress = currentProgress;
+            if (labPlayedMs >= 60_000 && !labId.equals(labOkReported)) {
+                labOkReported = labId;
+                org.schabi.newpipe.lab.Lab.playbackOk(labId, labNextUrl());
+            } else if (bufferPercent >= 99 && !labId.equals(labLoadedReported)) {
+                // fully loaded: a good moment for research in the background
+                labLoadedReported = labId;
+                org.schabi.newpipe.lab.Lab.videoLoaded(labId);
+            }
+        }
         if (isPrepared) {
             UIs.call(ui -> ui.onUpdateProgress(currentProgress, duration, bufferPercent));
             notifyProgressUpdateToListeners(currentProgress, duration, bufferPercent);
@@ -1099,9 +1128,12 @@ public final class Player implements PlaybackListener, Listener {
                     isPrepared = true;
                     onPrepared(playWhenReady);
                 }
+                org.schabi.newpipe.lab.Lab.playbackStarted(labCurrentVideoId());
                 changeState(playWhenReady ? STATE_PLAYING : STATE_PAUSED);
                 break;
             case com.google.android.exoplayer2.Player.STATE_ENDED: // 4
+                // NewPipe Lab: played to its end, however short it was
+                org.schabi.newpipe.lab.Lab.playbackOk(labCurrentVideoId(), labNextUrl());
                 changeState(STATE_COMPLETED);
                 saveStreamProgressStateCompleted();
                 isPrepared = false;
@@ -1440,6 +1472,10 @@ public final class Player implements PlaybackListener, Listener {
     public void onPositionDiscontinuity(@NonNull final PositionInfo oldPosition,
                                         @NonNull final PositionInfo newPosition,
                                         @DiscontinuityReason final int discontinuityReason) {
+        if (discontinuityReason
+                == com.google.android.exoplayer2.Player.DISCONTINUITY_REASON_SEEK) {
+            labLastSeekAt = System.currentTimeMillis(); // NewPipe Lab: the user jumped
+        }
         if (DEBUG) {
             Log.d(TAG, "ExoPlayer - onPositionDiscontinuity() called with "
                     + "oldPositionIndex = [" + oldPosition.mediaItemIndex + "], "
@@ -1546,10 +1582,84 @@ public final class Player implements PlaybackListener, Listener {
     // Any error code not explicitly covered here are either unrelated to NewPipe use case
     // (e.g. DRM) or not recoverable (e.g. Decoder error). In both cases, the player should
     // shut down.
+    private String labOkReported;
+    private String labLoadedReported;
+    private String labPlayedFor;
+    private int labPlayedMs;
+    private int labLastProgress;
+    private long labLastSeekAt;
+
+    @Nullable
+    private StreamInfo labCurrentInfo() {
+        try {
+            return Optional.ofNullable(currentMetadata)
+                    .flatMap(MediaItemTag::getMaybeStreamInfo)
+                    .orElse(null);
+        } catch (final Exception e) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private String labCurrentVideoId() {
+        final StreamInfo info = labCurrentInfo();
+        return info == null ? null : info.getId();
+    }
+
+    @Nullable
+    private String labNextUrl() {
+        try {
+            final PlayQueueItem next = playQueue == null ? null
+                    : playQueue.getItem(playQueue.getIndex() + 1);
+            return next == null ? null : next.getUrl();
+        } catch (final Exception e) {
+            return null;
+        }
+    }
+
     @SuppressWarnings("SwitchIntDef")
     @Override
     public void onPlayerError(@NonNull final PlaybackException error) {
         Log.e(TAG, "ExoPlayer - onPlayerError() called with:", error);
+        final StreamInfo labInfo = labCurrentInfo();
+        // NewPipe Lab: what is known about the failure, for the record and for maintenance
+        long labBuffered = -1;
+        int labHttp = 0;
+        String labRequest = null;
+        try {
+            labBuffered = simpleExoPlayer.getBufferedPosition();
+            if (error.getCause() instanceof com.google.android.exoplayer2.upstream
+                    .HttpDataSource.InvalidResponseCodeException) {
+                final com.google.android.exoplayer2.upstream.HttpDataSource
+                        .InvalidResponseCodeException http = (com.google.android.exoplayer2
+                        .upstream.HttpDataSource.InvalidResponseCodeException) error.getCause();
+                labHttp = http.responseCode;
+                final android.net.Uri uri = http.dataSpec.uri;
+                labRequest = "itag=" + uri.getQueryParameter("itag")
+                        + ";c=" + uri.getQueryParameter("c")
+                        + ";bytes=" + http.dataSpec.position
+                        + ";pot=" + (uri.getQueryParameter("pot") != null);
+            }
+        } catch (final Exception ignored) {
+            // facts only
+        }
+        if (org.schabi.newpipe.lab.Lab.playbackError(
+                labInfo == null ? null : labInfo.getId(),
+                labInfo == null ? -1 : labInfo.getServiceId(),
+                labInfo == null ? null : labInfo.getUrl(),
+                error.errorCode, error.getErrorCodeName(), String.valueOf(error.getCause()),
+                simpleExoPlayer == null ? -1 : simpleExoPlayer.getCurrentPosition(),
+                labBuffered, labPlayedMs,
+                labLastSeekAt == 0 ? -1 : System.currentTimeMillis() - labLastSeekAt,
+                labHttp, labRequest)) {
+            // NewPipe Lab: fetch the video again through another route and go on at the
+            // same position instead of giving up on it
+            saveStreamProgressState();
+            setRecovery();
+            reloadPlayQueueManager();
+            onBuffering();
+            return;
+        }
 
         saveStreamProgressState();
         boolean isCatchableException = false;

@@ -1,3 +1,31 @@
+# KI Pipe – an unofficial fork of NewPipe
+
+> **This is not NewPipe.** KI Pipe is an independent, experimental fork. It is not affiliated
+> with, or endorsed by, Team NewPipe. Please do **not** report problems of this fork to the
+> NewPipe project.
+
+What this fork adds (package `org.schabi.newpipe.lab`):
+
+- several interchangeable ways ("routes") of asking YouTube for a video, with a record of every
+  attempt that stays on the phone
+- the phone grades the routes itself (does it load, does it play, how fast, how good) and orders
+  them accordingly; no server is involved
+- optional: with a Claude API key of your own and a monthly cost limit, an AI may look at the
+  numbers when playback goes badly. It can only hand back values, never code, and every value is
+  checked against fixed rules. Nothing about what you watch is sent (see `LabBrain.summary`)
+- chapter buttons in the player, adjustable size of text and controls
+
+State: experimental. The texts of the lab part are German only. There are no releases yet, and
+the app still carries NewPipe's name and icon in many places, which has to change before any
+build is handed out.
+
+Building: check out the matching extractor fork next to this folder as `../NewPipeExtractor`
+(branch `kipipe`), then run `./gradlew :app:assembleOffen`.
+
+Licence: GPL-3.0-or-later, like NewPipe. The original README of NewPipe follows.
+
+---
+
 <p align="center"><a href="https://newpipe.net"><img src="/assets/new_pipe_icon_5.png" width="150"></a></p> 
 <h2 align="center"><b>NewPipe</b></h2>
 <h4 align="center">A libre lightweight streaming front-end for Android.</h4>
