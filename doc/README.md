@@ -1,6 +1,6 @@
-# KI Pipe – an unofficial fork of NewPipe
+# New Pipe KI – an unofficial fork of NewPipe
 
-> **This is not NewPipe.** KI Pipe is an independent, experimental fork. It is not affiliated
+> **This is not NewPipe.** New Pipe KI is an independent, experimental fork. It is not affiliated
 > with, or endorsed by, Team NewPipe. Please do **not** report problems of this fork to the
 > NewPipe project.
 

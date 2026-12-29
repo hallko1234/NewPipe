@@ -142,7 +142,7 @@ configure<ApplicationExtension> {
             isShrinkResources = false
             isDebuggable = false
             applicationIdSuffix = ".kipipe"
-            resValue("string", "app_name", "KI Pipe")
+            resValue("string", "app_name", "New Pipe KI")
             matchingFallbacks += "release"
         }
 
